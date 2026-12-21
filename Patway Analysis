@@ -1,0 +1,53 @@
+library(readxl)
+library(dplyr)
+library(clusterProfiler)
+library(org.Hs.eg.db) # Use org.Mm.eg.db for mouse
+library(enrichplot)
+library(writexl)
+
+# 3. Read the Excel file
+# Replace with your actual file path and sheet name
+file_path <- "P:/_DSD/Molecular_Diagnostics/8 Personnel/Suma Ravulapalli/1. Data Analysis/Occular/Occular Analysis 12012026/AP-23-010-francisella_SchuS4/vaccine_group/Processed Data/Vaccine_ALLDEG's_pathways.xlsx"
+df <- read_excel(file_path)
+
+# 4. Filter for significant genes
+# Update 'GeneSymbol', 'log2FoldChange', and 'pvalue' to match your Excel headers
+sig_genes <- df %>%
+  filter(!is.na(Genes), 
+         abs(log2FC) >= -1, 
+         pvalue <= 0.05) %>%
+  pull(Genes) %>%
+  unique()
+
+# 5. Convert Gene Symbols to Entrez IDs
+gene_ids <- bitr(
+                 sig_genes, 
+                 fromType = "SYMBOL", 
+                 toType = "ENTREZID", 
+                 OrgDb = org.Hs.eg.db)
+
+# 6. Run KEGG Pathway Enrichment
+kegg_res <- enrichKEGG(gene         = gene_ids$ENTREZID,
+                       organism     = "hsa", # Use "mmu" for mouse
+                      pvalue = 0.05)
+
+# Convert Entrez IDs back to readable Gene Symbols in the results table
+kegg_res <- setReadable(kegg_res, OrgDb = org.Hs.eg.db, keyType = "ENTREZID")
+
+# 7. Run Gene Ontology (GO) Biological Process Enrichment
+go_res <- enrichGO(gene          = gene_ids$ENTREZID,
+                   OrgDb         = org.Hs.eg.db,
+                   ont           = "BP", # Options: "BP", "MF", "CC", or "ALL"
+                   pAdjustMethod = "BH",
+                   pvalueCutoff  = 0.05,
+                   readable      = TRUE)
+
+# 8. Visualize Top Pathways
+dotplot(kegg_res, showCategory = 15, title = "Top KEGG Pathways",font.size = 10)
+dotplot(go_res, showCategory = 15, title = "Top GO Biological Processes",font.size = 10)
+
+# 9. Export Results to Excel
+write_xlsx(list(
+  KEGG_Pathways = as.data.frame(kegg_res),
+  GO_Pathways   = as.data.frame(go_res)
+), path = "Pathway_Enrichment_Results.xlsx")
